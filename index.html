@@ -96,6 +96,7 @@
     <div id="productDetail"></div>
   </div>
 </div>
+
 <!-- CART MODAL -->
 <div id="cartModal" class="overlay hidden">
   <div class="sheet">
@@ -136,6 +137,7 @@
     <p class="fineprint">Pesanan akan dibuka di WhatsApp. Periksa kembali sebelum mengirim.</p>
   </div>
 </div>
+
 <!-- ADMIN MODAL -->
 <div id="adminModal" class="overlay hidden">
   <div class="sheet admin-sheet">
@@ -158,6 +160,7 @@
         <button data-tab="addonsAdmin">Add-ons</button>
         <button data-tab="outletsAdmin">Outlet</button>
       </div>
+
       <!-- BRANDS -->
       <section id="brandsAdmin" class="admin-tab">
         <h3>Tambah brand</h3>
@@ -172,6 +175,7 @@
         </form>
         <div id="adminBrandList"></div>
       </section>
+
       <!-- PRODUCTS -->
       <section id="productsAdmin" class="admin-tab hidden">
         <h3>Tambah menu</h3>
@@ -196,7 +200,6 @@
         <p class="muted">
           Pilih produk untuk mengatur grup pilihan yang berlaku pada produk tersebut.
         </p>
-
         <div id="productConfigForm" class="admin-form">
           <label>Pilih produk</label>
           <select id="linkProductSelect">
@@ -206,7 +209,6 @@
           <div id="linkOptionGroups">
             <p class="muted">Pilih produk terlebih dahulu.</p>
           </div>
-
           <h4>Grup Add-ons</h4>
           <div id="linkAddonGroups">
             <p class="muted">Pilih produk terlebih dahulu.</p>
@@ -255,6 +257,7 @@
         </form>
         <div id="adminOptionList"></div>
       </section>
+
       <!-- ADD-ONS -->
       <section id="addonsAdmin" class="admin-tab hidden">
         <h3>Kelola Add-ons</h3>
@@ -288,6 +291,7 @@
         </form>
         <div id="adminAddonList"></div>
       </section>
+
       <!-- OUTLETS -->
       <section id="outletsAdmin" class="admin-tab hidden">
         <h3>Tambah outlet</h3>
@@ -306,7 +310,9 @@
 </div>
 
 <div id="toast" class="toast"></div>
+
 <script src="/app.js"></script>
 <script src="/bundles.js"></script>
+<script src="/customer-bundles.js"></script>
 </body>
 </html>

@@ -4,8 +4,11 @@
     bundles: [],
     products: [],
     brands: [],
+    catalogProducts: [],
+    chargeRules: [],
     selectedBundle: null,
-    selectedProducts: {}
+    selectedProducts: {},
+    selections: {}
   };
 
   const rupiah = value =>
@@ -46,16 +49,28 @@
       <div id="bundlePicker" class="overlay hidden">
         <div class="sheet bundle-picker-sheet">
           <button type="button" class="close" id="bundlePickerClose">×</button>
+
           <span class="eyebrow">PILIHAN PAKET</span>
           <h2 id="bundlePickerTitle"></h2>
           <p id="bundlePickerDescription" class="muted"></p>
+
+          <h3 class="bundle-step-title">1. Pilih produk</h3>
           <div id="bundlePickerProducts"></div>
+
+          <div id="bundlePickerConfigs"></div>
+
           <div class="total-line">
             <span>Harga paket</span>
             <strong id="bundlePickerPrice">Rp0</strong>
           </div>
+
           <p id="bundlePickerStatus" class="muted"></p>
-          <button type="button" class="primary full" id="bundlePickerConfirm">
+
+          <button
+            type="button"
+            class="primary full"
+            id="bundlePickerConfirm"
+          >
             Lanjutkan
           </button>
         </div>
@@ -65,6 +80,7 @@
     catalog.after(section);
 
     const style = document.createElement('style');
+
     style.textContent = `
       #customerBundles {
         scroll-margin-top: 24px;
@@ -122,7 +138,14 @@
       }
 
       .bundle-picker-sheet {
-        max-width: 560px;
+        max-width: 600px;
+        max-height: 90vh;
+        overflow-y: auto;
+      }
+
+      .bundle-step-title {
+        margin: 20px 0 10px;
+        font-size: 16px;
       }
 
       .bundle-choice {
@@ -159,8 +182,82 @@
         background: #faf6f1;
       }
 
+      .bundle-config-product {
+        margin-top: 18px;
+        padding: 14px;
+        border: 1px solid #e9e1d7;
+        border-radius: 14px;
+      }
+
+      .bundle-config-product h4 {
+        margin: 0 0 12px;
+        font-size: 15px;
+      }
+
+      .bundle-config-group {
+        padding: 12px 0;
+        border-top: 1px solid #eee8e1;
+      }
+
+      .bundle-config-group:first-of-type {
+        border-top: 0;
+      }
+
+      .bundle-config-group h5 {
+        margin: 0 0 5px;
+        font-size: 14px;
+      }
+
+      .bundle-config-description {
+        display: block;
+        margin-bottom: 8px;
+        color: #81766c;
+        font-size: 12px;
+      }
+
+      .bundle-config-option {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 8px 0;
+        font-size: 13px;
+      }
+
+      .bundle-config-option input {
+        width: 17px;
+        height: 17px;
+        flex-shrink: 0;
+      }
+
+      .bundle-config-option span {
+        flex: 1;
+      }
+
+      .bundle-config-option small {
+        color: #76533f;
+        white-space: nowrap;
+      }
+
+      .bundle-config-limit {
+        display: block;
+        margin-top: 5px;
+        color: #81766c;
+        font-size: 11px;
+      }
+
+      .bundle-config-empty {
+        color: #81766c;
+        font-size: 12px;
+        padding: 5px 0;
+      }
+
       .bundle-picker-sheet .total-line {
         margin-top: 18px;
+      }
+
+      #bundlePickerConfirm:disabled {
+        opacity: .5;
+        cursor: not-allowed;
       }
     `;
 
@@ -176,6 +273,12 @@
 
     document.getElementById('bundlePickerConfirm')
       .addEventListener('click', confirmSelection);
+
+    document.getElementById('bundlePickerProducts')
+      .addEventListener('change', handleProductChange);
+
+    document.getElementById('bundlePickerConfigs')
+      .addEventListener('change', handleConfigChange);
   }
 
   async function loadBundles() {
@@ -201,11 +304,15 @@
 
       state.bundles = bundleData.bundle_promotions || [];
       state.products = bundleData.bundle_products || [];
+      state.chargeRules = bundleData.bundle_charge_rules || [];
+
       state.brands = catalogData.brands || [];
+      state.catalogProducts = catalogData.products || [];
 
       renderBundles();
     } catch (error) {
       console.error(error);
+
       container.innerHTML = `
         <div class="empty">
           Paket Bundling gagal dimuat. Silakan muat ulang halaman.
@@ -325,19 +432,17 @@
 
     state.selectedBundle = bundle;
     state.selectedProducts = {};
-
-    const products = state.products.filter(
-      product => Number(product.bundle_id) === bundleId
-    );
+    state.selections = {};
 
     document.getElementById('bundlePickerTitle').textContent =
       bundle.bundle_name;
 
     document.getElementById('bundlePickerDescription').textContent =
-      bundle.description || 'Pilih produk untuk paket ini.';
+      bundle.description || 'Pilih produk dan atur Options atau Add-ons.';
 
-    document.getElementById('bundlePickerPrice').textContent =
-      rupiah(bundle.bundle_price);
+    const products = state.products.filter(
+      product => Number(product.bundle_id) === bundleId
+    );
 
     const container = document.getElementById('bundlePickerProducts');
 
@@ -348,6 +453,7 @@
           value="${Number(product.product_id)}"
           data-product="${Number(product.product_id)}"
         >
+
         <span class="bundle-choice-info">
           <strong>${esc(product.product_name)}</strong>
           <small>${rupiah(product.product_price)}</small>
@@ -355,34 +461,423 @@
       </label>
     `).join('');
 
-    container.querySelectorAll('input[type="checkbox"]').forEach(input => {
-      input.addEventListener('change', () => {
-        const id = input.value;
-
-        if (input.checked) {
-          state.selectedProducts[id] = true;
-        } else {
-          delete state.selectedProducts[id];
-        }
-
-        const max = Number(bundle.max_products);
-
-        if (Object.keys(state.selectedProducts).length > max) {
-          input.checked = false;
-          delete state.selectedProducts[id];
-          alert(`Maksimal ${max} produk untuk paket ini.`);
-        }
-
-        input.closest('.bundle-choice')
-          .classList.toggle('selected', input.checked);
-
-        updatePickerStatus();
-      });
-    });
+    document.getElementById('bundlePickerConfigs').innerHTML = '';
 
     updatePickerStatus();
 
-    document.getElementById('bundlePicker').classList.remove('hidden');
+    document.getElementById('bundlePicker')
+      .classList.remove('hidden');
+  }
+
+  function handleProductChange(event) {
+    const input = event.target.closest(
+      'input[data-product]'
+    );
+
+    if (!input) return;
+
+    const id = String(input.dataset.product);
+
+    if (input.checked) {
+      state.selectedProducts[id] = true;
+    } else {
+      delete state.selectedProducts[id];
+      delete state.selections[id];
+    }
+
+    const bundle = state.selectedBundle;
+    const max = Number(bundle?.max_products || 0);
+
+    if (
+      input.checked &&
+      max > 0 &&
+      Object.keys(state.selectedProducts).length > max
+    ) {
+      input.checked = false;
+      delete state.selectedProducts[id];
+
+      alert(`Maksimal ${max} produk untuk paket ini.`);
+    }
+
+    input.closest('.bundle-choice')
+      ?.classList.toggle('selected', input.checked);
+
+    renderProductConfigs();
+    updatePickerStatus();
+  }
+
+  function getProductConfig(productId) {
+    return state.catalogProducts.find(
+      product => Number(product.id) === Number(productId)
+    );
+  }
+
+  function getGroupLimit(group, type) {
+    const min = Number(group.min_select || 0);
+
+    let max = group.max_select == null
+      ? null
+      : Number(group.max_select);
+
+    if (max == null && String(group.selection_type).toUpperCase() === 'SINGLE') {
+      max = 1;
+    }
+
+    if (type === 'option' && Number(group.is_required) === 1 && min < 1) {
+      return { min: 1, max };
+    }
+
+    return { min, max };
+  }
+
+  function getRulePrice(type, groupId, itemId, normalPrice) {
+    const bundle = state.selectedBundle;
+    if (!bundle) return Number(normalPrice || 0);
+
+    const scope = type === 'option' ? 'OPTIONS' : 'ADDONS';
+    const specificType = type === 'option' ? 'VALUE' : 'ITEM';
+
+    const rules = state.chargeRules.filter(rule =>
+      Number(rule.bundle_id) === Number(bundle.id) &&
+      String(rule.charge_scope).toUpperCase() === scope
+    );
+
+    const matchingRule =
+      rules.find(rule =>
+        String(rule.scope_type).toUpperCase() === specificType &&
+        Number(rule.scope_id) === Number(itemId)
+      ) ||
+      rules.find(rule =>
+        String(rule.scope_type).toUpperCase() === 'GROUP' &&
+        Number(rule.scope_id) === Number(groupId)
+      ) ||
+      rules.find(rule =>
+        String(rule.scope_type).toUpperCase() === 'ALL'
+      );
+
+    if (!matchingRule) {
+      return Number(normalPrice || 0);
+    }
+
+    const policy = String(
+      matchingRule.pricing_policy || 'STANDARD'
+    ).toUpperCase();
+
+    if (policy === 'INCLUDED') return 0;
+
+    if (policy === 'CUSTOM') {
+      return Number(matchingRule.custom_price_delta || 0);
+    }
+
+    return Number(normalPrice || 0);
+  }
+
+  function getSelectedIds(productId, type, groupId) {
+    const productSelection = state.selections[String(productId)] || {};
+    const groups = productSelection[type] || {};
+
+    return groups[String(groupId)] || [];
+  }
+
+  function renderConfigGroup(productId, group, type) {
+    const isOption = type === 'option';
+    const items = isOption ? group.values || [] : group.items || [];
+
+    const limit = getGroupLimit(group, type);
+    const inputType =
+      String(group.selection_type).toUpperCase() === 'SINGLE'
+        ? 'radio'
+        : 'checkbox';
+
+    const selectedIds = getSelectedIds(productId, type, group.id);
+
+    const title = isOption ? 'Options' : 'Add-ons';
+    const itemName = isOption ? 'value_name' : 'item_name';
+
+    const choices = items.map(item => {
+      const extra = getRulePrice(
+        type,
+        group.id,
+        item.id,
+        item.price_delta
+      );
+
+      const selected = selectedIds.includes(Number(item.id));
+
+      return `
+        <label class="bundle-config-option">
+          <input
+            type="${inputType}"
+            name="bundle-${productId}-${type}-${group.id}"
+            value="${Number(item.id)}"
+            data-config-product="${Number(productId)}"
+            data-config-type="${type}"
+            data-config-group="${Number(group.id)}"
+            data-config-item="${Number(item.id)}"
+            ${selected ? 'checked' : ''}
+          >
+
+          <span>${esc(item[itemName])}</span>
+
+          <small>
+            ${extra > 0 ? '+' + rupiah(extra) : extra < 0 ? rupiah(extra) : 'Termasuk'}
+          </small>
+        </label>
+      `;
+    }).join('');
+
+    const limitText = [
+      limit.min > 0 ? `Minimal ${limit.min}` : '',
+      limit.max != null ? `Maksimal ${limit.max}` : ''
+    ].filter(Boolean).join(' · ');
+
+    return `
+      <div class="bundle-config-group">
+        <h5>${esc(group.group_name)}</h5>
+
+        ${group.description ? `
+          <small class="bundle-config-description">
+            ${esc(group.description)}
+          </small>
+        ` : ''}
+
+        ${choices || `
+          <div class="bundle-config-empty">
+            Belum ada pilihan yang tersedia.
+          </div>
+        `}
+
+        ${limitText ? `
+          <small class="bundle-config-limit">
+            ${esc(limitText)}
+          </small>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderProductConfigs() {
+    const container = document.getElementById('bundlePickerConfigs');
+    if (!container) return;
+
+    const selectedIds = Object.keys(state.selectedProducts).map(Number);
+
+    if (!selectedIds.length) {
+      container.innerHTML = '';
+      updatePickerPrice();
+      return;
+    }
+
+    container.innerHTML = `
+      <h3 class="bundle-step-title">2. Atur Options dan Add-ons</h3>
+
+      ${selectedIds.map(productId => {
+        const product = getProductConfig(productId);
+
+        if (!product) {
+          return `
+            <div class="bundle-config-product">
+              Produk #${productId}: konfigurasi tidak ditemukan.
+            </div>
+          `;
+        }
+
+        const options = product.config_options || [];
+        const addons = product.config_addons || [];
+
+        const groups = [
+          ...options.map(group =>
+            renderConfigGroup(productId, group, 'option')
+          ),
+          ...addons.map(group =>
+            renderConfigGroup(productId, group, 'addon')
+          )
+        ].join('');
+
+        return `
+          <div class="bundle-config-product">
+            <h4>${esc(product.name || product.product_name || 'Produk')}</h4>
+
+            ${groups || `
+              <div class="bundle-config-empty">
+                Tidak ada Options atau Add-ons untuk produk ini.
+              </div>
+            `}
+          </div>
+        `;
+      }).join('')}
+    `;
+
+    updatePickerPrice();
+  }
+
+  function handleConfigChange(event) {
+    const input = event.target.closest(
+      'input[data-config-product]'
+    );
+
+    if (!input) return;
+
+    const productId = String(input.dataset.configProduct);
+    const type = input.dataset.configType;
+    const groupId = String(input.dataset.configGroup);
+    const itemId = Number(input.dataset.configItem);
+
+    if (!state.selections[productId]) {
+      state.selections[productId] = {
+        option: {},
+        addon: {}
+      };
+    }
+
+    const productSelection = state.selections[productId];
+
+    if (!productSelection[type]) {
+      productSelection[type] = {};
+    }
+
+    let selected = productSelection[type][groupId] || [];
+
+    if (input.type === 'radio') {
+      selected = input.checked ? [itemId] : [];
+    } else if (input.checked) {
+      if (!selected.includes(itemId)) {
+        selected.push(itemId);
+      }
+    } else {
+      selected = selected.filter(id => id !== itemId);
+    }
+
+    const product = getProductConfig(productId);
+
+    const groups = type === 'option'
+      ? product?.config_options || []
+      : product?.config_addons || [];
+
+    const group = groups.find(
+      item => Number(item.id) === Number(groupId)
+    );
+
+    if (group) {
+      const limit = getGroupLimit(group, type);
+
+      if (limit.max != null && selected.length > limit.max) {
+        input.checked = false;
+        alert(`Maksimal ${limit.max} pilihan untuk ${group.group_name}.`);
+        return;
+      }
+    }
+
+    productSelection[type][groupId] = selected;
+
+    updatePickerPrice();
+    updatePickerStatus();
+  }
+
+  function calculateExtraPrice() {
+    let total = 0;
+
+    for (const productId of Object.keys(state.selectedProducts)) {
+      const product = getProductConfig(productId);
+      if (!product) continue;
+
+      const selection = state.selections[productId] || {};
+
+      for (const group of product.config_options || []) {
+        const selectedIds = getSelectedIds(
+          productId,
+          'option',
+          group.id
+        );
+
+        for (const item of group.values || []) {
+          if (selectedIds.includes(Number(item.id))) {
+            total += getRulePrice(
+              'option',
+              group.id,
+              item.id,
+              item.price_delta
+            );
+          }
+        }
+      }
+
+      for (const group of product.config_addons || []) {
+        const selectedIds = getSelectedIds(
+          productId,
+          'addon',
+          group.id
+        );
+
+        for (const item of group.items || []) {
+          if (selectedIds.includes(Number(item.id))) {
+            total += getRulePrice(
+              'addon',
+              group.id,
+              item.id,
+              item.price_delta
+            );
+          }
+        }
+      }
+    }
+
+    return total;
+  }
+
+  function updatePickerPrice() {
+    const bundle = state.selectedBundle;
+    if (!bundle) return;
+
+    const extra = calculateExtraPrice();
+    const total = Number(bundle.bundle_price || 0) + extra;
+
+    document.getElementById('bundlePickerPrice').textContent =
+      rupiah(total);
+  }
+
+  function validateConfigurations() {
+    const errors = [];
+
+    for (const productId of Object.keys(state.selectedProducts)) {
+      const product = getProductConfig(productId);
+      if (!product) continue;
+
+      const groups = [
+        ...(product.config_options || []).map(group => ({
+          ...group,
+          configType: 'option'
+        })),
+        ...(product.config_addons || []).map(group => ({
+          ...group,
+          configType: 'addon'
+        }))
+      ];
+
+      for (const group of groups) {
+        const limit = getGroupLimit(group, group.configType);
+
+        const selected = getSelectedIds(
+          productId,
+          group.configType,
+          group.id
+        );
+
+        if (selected.length < limit.min) {
+          errors.push(
+            `${product.name || product.product_name}: ${group.group_name} minimal ${limit.min} pilihan.`
+          );
+        }
+
+        if (limit.max != null && selected.length > limit.max) {
+          errors.push(
+            `${product.name || product.product_name}: ${group.group_name} maksimal ${limit.max} pilihan.`
+          );
+        }
+      }
+    }
+
+    return errors;
   }
 
   function updatePickerStatus() {
@@ -396,10 +891,19 @@
     const status = document.getElementById('bundlePickerStatus');
     const button = document.getElementById('bundlePickerConfirm');
 
-    status.textContent =
-      `${count} produk dipilih. Minimal ${min}, maksimal ${max}.`;
+    const errors = validateConfigurations();
 
-    button.disabled = count < min || count > max;
+    if (count < min || count > max) {
+      status.textContent =
+        `${count} produk dipilih. Minimal ${min}, maksimal ${max}.`;
+    } else if (errors.length) {
+      status.textContent = errors[0];
+    } else {
+      status.textContent =
+        `${count} produk dipilih. Konfigurasi sudah memenuhi ketentuan.`;
+    }
+
+    button.disabled = count < min || count > max || errors.length > 0;
   }
 
   function closePicker() {
@@ -413,13 +917,18 @@
 
     const selectedIds = Object.keys(state.selectedProducts).map(Number);
 
-    if (selectedIds.length < Number(bundle.min_products)) {
-      alert('Pilihan produk belum memenuhi jumlah minimum.');
+    if (
+      selectedIds.length < Number(bundle.min_products) ||
+      selectedIds.length > Number(bundle.max_products)
+    ) {
+      alert('Jumlah produk belum memenuhi ketentuan paket.');
       return;
     }
 
-    if (selectedIds.length > Number(bundle.max_products)) {
-      alert('Pilihan produk melebihi jumlah maksimum.');
+    const errors = validateConfigurations();
+
+    if (errors.length) {
+      alert(errors.join('\n'));
       return;
     }
 
@@ -428,14 +937,57 @@
       Number(product.bundle_id) === Number(bundle.id)
     );
 
-    const names = selectedProducts.map(
-      product => product.product_name
-    );
+    const lines = [];
+
+    selectedProducts.forEach((product, index) => {
+      lines.push(`${index + 1}. ${product.product_name}`);
+
+      const configProduct = getProductConfig(product.product_id);
+      if (!configProduct) return;
+
+      for (const group of configProduct.config_options || []) {
+        const ids = getSelectedIds(
+          product.product_id,
+          'option',
+          group.id
+        );
+
+        const names = (group.values || [])
+          .filter(item => ids.includes(Number(item.id)))
+          .map(item => item.value_name);
+
+        if (names.length) {
+          lines.push(`   ${group.group_name}: ${names.join(', ')}`);
+        }
+      }
+
+      for (const group of configProduct.config_addons || []) {
+        const ids = getSelectedIds(
+          product.product_id,
+          'addon',
+          group.id
+        );
+
+        const names = (group.items || [])
+          .filter(item => ids.includes(Number(item.id)))
+          .map(item => item.item_name);
+
+        if (names.length) {
+          lines.push(`   ${group.group_name}: ${names.join(', ')}`);
+        }
+      }
+    });
+
+    const extra = calculateExtraPrice();
+    const total = Number(bundle.bundle_price || 0) + extra;
 
     alert(
-      `Pilihan berhasil dicatat:\n\n${bundle.bundle_name}\n` +
-      names.map((name, index) => `${index + 1}. ${name}`).join('\n') +
-      `\n\nHarga paket: ${rupiah(bundle.bundle_price)}`
+      `Pilihan Bundling berhasil!\n\n` +
+      `${bundle.bundle_name}\n\n` +
+      lines.join('\n') +
+      `\n\nHarga paket: ${rupiah(bundle.bundle_price)}` +
+      `\nBiaya tambahan: ${rupiah(extra)}` +
+      `\nTotal: ${rupiah(total)}`
     );
 
     closePicker();

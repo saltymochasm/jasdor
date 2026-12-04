@@ -1,5 +1,7 @@
 
 (function () {
+  'use strict';
+
   window.addBundleToCart = function (payload) {
     if (!payload || !payload.bundle || !Array.isArray(payload.products)) {
       throw new Error('Data Bundling tidak lengkap.');
@@ -13,7 +15,10 @@
     const products = payload.products;
     const extra = Number(payload.extra || 0);
     const bundlePrice = Number(bundle.bundle_price || 0);
-    const total = bundlePrice + extra;
+
+    if (!products.length) {
+      throw new Error('Belum ada produk yang dipilih.');
+    }
 
     const choices = [];
 
@@ -35,13 +40,15 @@
       });
     });
 
+    const total = bundlePrice + extra;
+
     cart.push({
       key: Date.now() + Math.random(),
       product_id: null,
       name: 'Bundling: ' + bundle.bundle_name,
       option: '',
       addons: [],
-      choices,
+      choices: choices,
       note: '',
       qty: 1,
       unit: total,
